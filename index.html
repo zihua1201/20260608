@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-Tw">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>114下學期期中報告 - 手勢金幣小遊戲</title>
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.js"></script>
+  <script src="https://unpkg.com/ml5@0.12.2/dist/ml5.min.js"></script>
+
+  <style>
+    body { 
+      margin: 0; 
+      padding: 0; 
+      overflow: hidden; 
+      background-color: #111;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    #canvas-container {
+      box-shadow: 0 0 20px rgba(0,0,0,0.5);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+
+  <script>
+    let video;
+    let handpose;
+    let hands = [];
+
+    // 網格與分數變數
+    let gridSize = 40;
+    let cols, rows;
+    let grid = [];
+    let coinScore = 0;
+
+    function setup() {
+      // 建立畫布並綁定到上面的 div 容器
+      let myCanvas = createCanvas(640, 480);
+      myCanvas.parent('canvas-container');
+      
+      // 初始化視訊鏡頭
+      video = createCapture(VIDEO);
+      video.size(width, height);
+      video.hide(); 
+
+      // 初始化 ml5.js AI 手勢辨識
+      handpose = ml5.handpose(video, () => {
+        console.log("AI 模型準備就緒！");
+      });
+      handpose.on('predict', results => {
+        hands = results; 
+      });
+
+      // 初始化遊戲網格
+      cols = floor(width / gridSize);
+      rows = floor(height / gridSize);
+      for (let i = 0; i < cols; i++) {
+        grid[i] = [];
+        for (let j = 0; j < rows; j++) {
+          grid[i][j] = 0; 
+        }
+      }
+    }
+
+    function draw() {
+      // 畫面鏡像翻轉，讓左右移動更直覺
+      translate(width, 0);
+      scale(-1, 1);
+      
+      // 畫出視訊背景
+      image(video, 0, 0, width, height);
+      
+      // 執行手指偵測與金幣繪製
+      checkFingerInput();
+      updateAndDrawGrid();
+      
+      // 恢復座標系統以正常顯示分數文字
+      translate(width, 0);
+      scale(-1, 1);
+      drawUI();
+    }
+
+    // 偵測食指指尖並觸發金幣
+    function checkFingerInput() {
+      if (hands.length > 0) {
+        let hand = hands[0];
+        // 食指指尖 (Index Finger Tip) 的索引值是 8
+        let indexFinger = hand.annotations.indexFinger[3]; 
+        
+        let fingerX = indexFinger[0];
+        let fingerY = indexFinger[1];
+
+        let gX = floor(fingerX / gridSize);
+        let gY = floor(fingerY / gridSize);
+        
+        gX = constrain(gX, 0, cols - 1);
+        gY = constrain(gY, 0, rows - 1);
+        
+        // 30% 機率在該格子挖出金幣
+        if (grid[gX][gY] === 0) {
+          if (random(1) < 0.3) { 
+            grid[gX][gY] = 255; 
+            coinScore += 10;    
+          }
+        }
+        
+        // 畫出綠色準心
+        fill(0, 255, 0);
+        noStroke();
+        ellipse(fingerX, fingerY, 15, 15);
+      }
+    }
+
+    // 繪製與更新金幣
+    function updateAndDrawGrid() {
+      for (let i = 0; i < cols; i++) {
+        for (let j = 0; j < rows; j++) {
+          if (grid[i][j] > 0) {
+            let x = i * gridSize + gridSize / 2;
+            let y = j * gridSize + gridSize / 2;
+            let currentAlpha = grid[i][j];
+
+            // 畫金幣本體
+            noStroke();
+            fill(255, 223, 0, currentAlpha);
+            ellipse(x, y, gridSize * 0.8, gridSize * 0.8);
+            
+            // 畫金幣中間的方孔
+            push();
+            fill(20, currentAlpha); 
+            rectMode(CENTER);
+            rect(x, y, gridSize / 4, gridSize / 4);
+            pop();
+            
+            // 金幣慢慢變透明淡出
+            grid[i][j] -= 5; 
+            if (grid[i][j] < 0) grid[i][j] = 0;
+          }
+        }
+      }
+    }
+
+    // 顯示分數
+    function drawUI() {
+      fill(255);
+      rect(10, 10, 140, 40, 5);
+      
+      fill(0);
+      textSize(18);
+      textAlign(LEFT, CENTER);
+      text("Score: " + coinScore, 25, 30);
+    }
+  </script>
+</body>
+</html>
